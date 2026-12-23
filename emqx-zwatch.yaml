@@ -1,0 +1,17 @@
+# zwatch 看门狗配置
+daemon:
+  check_interval: 3s
+  log_dir: /var/log/zwatch
+  run_dir: /run/zwatch
+
+targets:
+  - name: emqx
+    desc: EMQX 5.8.2（/data/apps/emqx，由 start.sh 启动，非 systemd）
+    port: 1883                    # 1883 在监听就算活着（PID 会自动从端口反查）
+    start: /data/apps/emqx/start.sh
+    stop: /data/apps/emqx/stop.sh
+    workdir: /data/apps/emqx
+    restart_delay: 15s
+    max_restarts: 5
+    restart_window: 10m
+    interval: 3s

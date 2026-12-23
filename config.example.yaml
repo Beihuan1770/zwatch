@@ -1,0 +1,27 @@
+# zwatch 看门狗配置（给没上 systemd、用脚本启动的程序用）
+# 用法见：zwatch help
+
+daemon:
+  check_interval: 3s        # 默认检查间隔
+  log_dir: /var/log/zwatch  # 日志目录（看门狗日志、事件日志、目标输出）
+  run_dir: /run/zwatch      # 运行目录（pid 文件、socket）
+  log_max_mb: 50            # 单个日志文件上限（MB），超过后轮转为 .1
+
+targets:
+  - name: demo
+    desc: 示例：脚本启动的程序
+    # —— 怎么判断它还活着（至少写一项；写几项就同时满足几项）——
+    pid_file: /tmp/demo/app.pid   # 脚本里 echo $! > app.pid
+    # pattern: "demo-server"      # 命令行里包含这个字符串的进程存在就算活着
+    port: 18080                   # TCP 端口在监听才算活着
+    # —— 挂了以后怎么拉起（不写 start 则只监控、不自动拉起）——
+    start: /tmp/demo/start.sh
+    stop: /tmp/demo/stop.sh       # 可选；不写则按 pid 自动 kill
+    workdir: /tmp/demo            # 可选：执行 start/stop 时的工作目录
+    # env:                        # 可选：附加环境变量
+    #   - FOO=bar
+    # —— 重启策略 ——
+    restart_delay: 5s             # 执行启动命令后，等多久再确认/重试
+    max_restarts: 5               # 窗口内最多自动拉起几次（-1 表示不限）
+    restart_window: 10m           # 统计窗口
+    interval: 3s                  # 这个目标的检查间隔（默认取 daemon.check_interval）

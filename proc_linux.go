@@ -1,0 +1,237 @@
+//go:build linux
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+// processAlive 判断 pid 是否存在且不是僵尸进程。
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	// 格式：pid (comm) state ...
+	s := string(data)
+	i := strings.LastIndex(s, ")")
+	if i < 0 || i+2 >= len(s) {
+		return false
+	}
+	state := s[i+2]
+	return state != 'Z' && state != 'X'
+}
+
+// findPidsByPattern 扫描 /proc，找出命令行里包含 pattern 的进程。
+func findPidsByPattern(pattern string) []int {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	self := os.Getpid()
+	var out []int
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == self {
+			continue
+		}
+		cmd, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		if err != nil || len(cmd) == 0 {
+			continue
+		}
+		// cmdline 用 NUL 分隔参数，转成空格后再匹配，这样 ps 里看到的带空格片段也能用
+		if !strings.Contains(strings.ReplaceAll(string(cmd), "\x00", " "), pattern) {
+			continue
+		}
+		if !processAlive(pid) {
+			continue
+		}
+		out = append(out, pid)
+	}
+	return out
+}
+
+// portListening 检查本机是否有 TCP 端口处于 LISTEN 状态。
+func portListening(port int) bool {
+	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines[1:] {
+			fs := strings.Fields(line)
+			if len(fs) < 4 {
+				continue
+			}
+			// fs[1] = "0100007F:1F90"（本地地址:端口，十六进制），fs[3] = 状态，0A 表示 LISTEN
+			idx := strings.LastIndex(fs[1], ":")
+			if idx < 0 {
+				continue
+			}
+			p, err := strconv.ParseInt(fs[1][idx+1:], 16, 32)
+			if err != nil || int(p) != port {
+				continue
+			}
+			if strings.EqualFold(fs[3], "0A") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readPidFile 读取 pid 文件里的 pid（取第一个数字段）。
+func readPidFile(path string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, errors.New("文件不存在")
+		}
+		return 0, err
+	}
+	s := strings.TrimSpace(string(data))
+	if i := strings.IndexAny(s, "\r\n \t"); i >= 0 {
+		s = s[:i]
+	}
+	pid, err := strconv.Atoi(s)
+	if err != nil || pid <= 0 {
+		return 0, errors.New("内容不是有效 pid")
+	}
+	return pid, nil
+}
+
+// checkTarget 按目标配置的存活条件判断是否存活。
+// 配置了几种方式就必须同时满足几种；返回当前 pid（可能为 0）和中文失败原因。
+func checkTarget(t *TargetConfig) (alive bool, pid int, detail string) {
+	var reasons []string
+	if t.PIDFile != "" {
+		p, err := readPidFile(t.PIDFile)
+		if err != nil {
+			reasons = append(reasons, fmt.Sprintf("pid 文件不可用：%v", err))
+		} else if !processAlive(p) {
+			reasons = append(reasons, fmt.Sprintf("pid 文件里的进程 %d 已不在", p))
+		} else {
+			pid = p
+		}
+	}
+	if t.Pattern != "" {
+		pids := findPidsByPattern(t.Pattern)
+		if len(pids) == 0 {
+			reasons = append(reasons, fmt.Sprintf("没有命令行包含 %q 的进程", t.Pattern))
+		} else if pid == 0 {
+			pid = pids[0]
+		}
+	}
+	if t.Port > 0 {
+		if !portListening(t.Port) {
+			reasons = append(reasons, fmt.Sprintf("端口 %d 未在监听", t.Port))
+		} else if pid == 0 {
+			// 只写了 port 没写 pattern/pid_file 时，按端口反查监听进程的 pid
+			pid = pidListeningPort(t.Port)
+		}
+	}
+	if len(reasons) > 0 {
+		return false, pid, strings.Join(reasons, "；")
+	}
+	return true, pid, ""
+}
+
+// pidListeningPort 通过 /proc/net/tcp 的 socket inode 反查监听该端口的进程 pid。
+func pidListeningPort(port int) int {
+	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(string(data), "\n")
+		for _, line := range lines[1:] {
+			fs := strings.Fields(line)
+			if len(fs) < 10 {
+				continue
+			}
+			idx := strings.LastIndex(fs[1], ":")
+			if idx < 0 {
+				continue
+			}
+			p, err := strconv.ParseInt(fs[1][idx+1:], 16, 32)
+			if err != nil || int(p) != port || !strings.EqualFold(fs[3], "0A") {
+				continue
+			}
+			inode := fs[9]
+			if inode == "0" {
+				continue
+			}
+			if pid := findPidBySocketInode(inode); pid > 0 {
+				return pid
+			}
+		}
+	}
+	return 0
+}
+
+// findPidBySocketInode 扫描 /proc/*/fd，找出持有指定 socket inode 的进程。
+func findPidBySocketInode(inode string) int {
+	target := "socket:[" + inode + "]"
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		fdDir := "/proc/" + e.Name() + "/fd"
+		fds, err := os.ReadDir(fdDir)
+		if err != nil {
+			continue
+		}
+		for _, fd := range fds {
+			link, err := os.Readlink(fdDir + "/" + fd.Name())
+			if err == nil && link == target {
+				return pid
+			}
+		}
+	}
+	return 0
+}
+
+// targetPids 找出目标当前所有相关进程（用于没配置 stop 时的兜底停止）。
+func targetPids(t *TargetConfig) []int {
+	seen := map[int]bool{}
+	var out []int
+	add := func(p int) {
+		if p > 0 && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	if t.PIDFile != "" {
+		if p, err := readPidFile(t.PIDFile); err == nil && processAlive(p) {
+			add(p)
+		}
+	}
+	if t.Pattern != "" {
+		for _, p := range findPidsByPattern(t.Pattern) {
+			add(p)
+		}
+	}
+	if t.Port > 0 {
+		add(pidListeningPort(t.Port))
+	}
+	return out
+}
