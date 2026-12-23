@@ -7,14 +7,14 @@
 **RPM 系（openEuler / CentOS / RHEL）**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/main/zwatch-0.1.4-1.x86_64.rpm
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.4/zwatch-0.1.4-1.x86_64.rpm
 rpm -ivh zwatch-0.1.4-1.x86_64.rpm
 ```
 
 **Debian 系（Ubuntu / Debian）**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/main/zwatch_0.1.4_amd64.deb
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.4/zwatch_0.1.4_amd64.deb
 apt install ./zwatch_0.1.4_amd64.deb
 ```
 
@@ -27,14 +27,14 @@ apt install ./zwatch_0.1.4_amd64.deb
 **RPM 系**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/main/zwatch-0.1.4-1.x86_64.rpm
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.4/zwatch-0.1.4-1.x86_64.rpm
 rpm -Uvh zwatch-0.1.4-1.x86_64.rpm
 ```
 
 **Debian 系**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/main/zwatch_0.1.4_amd64.deb
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.4/zwatch_0.1.4_amd64.deb
 apt install ./zwatch_0.1.4_amd64.deb
 ```
 
