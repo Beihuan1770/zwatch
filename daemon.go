@@ -313,7 +313,6 @@ func (d *Daemon) runStartCommand(rt *TargetRuntime) {
 	if cfg.Workdir != "" {
 		cmd.Dir = cfg.Workdir
 	}
-	cmd.Env = append(os.Environ(), cfg.Env...)
 	logPath := filepath.Join(d.cfg.Daemon.LogDir, cfg.Name+".log")
 	out, err := openRotateLog(logPath, d.cfg.Daemon.LogMaxMB)
 	if err == nil {
@@ -321,6 +320,15 @@ func (d *Daemon) runStartCommand(rt *TargetRuntime) {
 		cmd.Stderr = out
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if uerr := applyCmdUser(cmd, cfg.User, cfg.Env); uerr != nil {
+		rt.lastError = "启动命令执行失败：" + uerr.Error()
+		d.event(cfg.Name, "error", rt.lastError)
+		d.logf("目标 %s %s", cfg.Name, rt.lastError)
+		if out != nil {
+			_ = out.Close()
+		}
+		return
+	}
 	if err := cmd.Start(); err != nil {
 		rt.lastError = "启动命令执行失败：" + err.Error()
 		d.event(cfg.Name, "error", rt.lastError)
@@ -385,9 +393,11 @@ func (d *Daemon) stopTargetLocked(rt *TargetRuntime, ev string) string {
 		if rt.Cfg.Workdir != "" {
 			cmd.Dir = rt.Cfg.Workdir
 		}
-		cmd.Env = append(os.Environ(), rt.Cfg.Env...)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
+		if uerr := applyCmdUser(cmd, rt.Cfg.User, rt.Cfg.Env); uerr != nil {
+			msg = fmt.Sprintf("停止命令执行失败：%v", uerr)
+			d.event(rt.Cfg.Name, "error", msg)
+			d.logf("目标 %s %s", rt.Cfg.Name, msg)
+		} else if out, err := cmd.CombinedOutput(); err != nil {
 			msg = fmt.Sprintf("停止命令执行失败：%v（输出：%s）", err, strings.TrimSpace(string(out)))
 			d.event(rt.Cfg.Name, "error", msg)
 			d.logf("目标 %s %s", rt.Cfg.Name, msg)
@@ -519,6 +529,7 @@ func (d *Daemon) statusLocked() StatusResponse {
 			Detail:        rt.detail,
 			CheckMethods:  rt.Cfg.CheckMethods(),
 			IntervalSec:   int(rt.Cfg.Interval.Duration().Seconds()),
+			User:          rt.Cfg.User,
 			ManualStopped: rt.manualStopped,
 		})
 	}

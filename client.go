@@ -353,6 +353,9 @@ func printTargetDetail(t *TargetStatus) {
 		fmt.Println("  PID：-")
 	}
 	fmt.Printf("  重启次数：%d\n", t.Restarts)
+	if t.User != "" {
+		fmt.Printf("  执行用户：%s\n", t.User)
+	}
 	fmt.Printf("  存活判断：%s（每 %d 秒检查一次）\n", t.CheckMethods, t.IntervalSec)
 	fmt.Printf("  最近检查：%s（%s）\n", formatClock(t.LastCheck), ago(t.LastCheck))
 	if t.LastError != "" {

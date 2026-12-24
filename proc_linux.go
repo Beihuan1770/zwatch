@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/user"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // processAlive 判断 pid 是否存在且不是僵尸进程。
@@ -208,6 +211,91 @@ func findPidBySocketInode(inode string) int {
 		}
 	}
 	return 0
+}
+
+// applyCmdUser 让 cmd 以指定用户身份执行：切换 uid/gid/附加组，并把 HOME/USER/LOGNAME 改为该用户的。
+// username 为空时保持看门狗自身身份，只合并 extraEnv。
+// 调用前先设置好 cmd.SysProcAttr（如 Setsid），这里只补充 Credential，不覆盖其他字段。
+func applyCmdUser(cmd *exec.Cmd, username string, extraEnv []string) error {
+	var u *user.User
+	var cred *syscall.Credential
+	if username != "" {
+		var err error
+		u, err = user.Lookup(username)
+		if err != nil {
+			return fmt.Errorf("找不到用户 %q：%v", username, err)
+		}
+		uid, err := strconv.ParseUint(u.Uid, 10, 32)
+		if err != nil {
+			return fmt.Errorf("用户 %q 的 uid 无效：%s", username, u.Uid)
+		}
+		gid, err := strconv.ParseUint(u.Gid, 10, 32)
+		if err != nil {
+			return fmt.Errorf("用户 %q 的 gid 无效：%s", username, u.Gid)
+		}
+		if os.Geteuid() == 0 {
+			cred = &syscall.Credential{Uid: uint32(uid), Gid: uint32(gid)}
+			if gids, gerr := u.GroupIds(); gerr == nil {
+				for _, g := range gids {
+					if n, perr := strconv.ParseUint(g, 10, 32); perr == nil {
+						cred.Groups = append(cred.Groups, uint32(n))
+					}
+				}
+			}
+		} else if uint32(os.Geteuid()) != uint32(uid) {
+			return fmt.Errorf("看门狗当前不是 root（euid=%d），无法切换到用户 %q 执行", os.Geteuid(), username)
+		}
+	}
+	cmd.Env = mergeEnv(os.Environ(), extraEnv, u)
+	if cred != nil {
+		if cmd.SysProcAttr == nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+		}
+		cmd.SysProcAttr.Credential = cred
+	}
+	return nil
+}
+
+// mergeEnv 合并基础环境变量与附加环境变量；u 非空时把 HOME/USER/LOGNAME 改写为该用户的值。
+// 同名变量以 extraEnv 为准，保证不出现重复项。
+func mergeEnv(base, extra []string, u *user.User) []string {
+	extraKeys := map[string]bool{}
+	for _, kv := range extra {
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			extraKeys[kv[:i]] = true
+		}
+	}
+	override := map[string]bool{}
+	if u != nil {
+		override["HOME"] = true
+		override["USER"] = true
+		override["LOGNAME"] = true
+	}
+	out := make([]string, 0, len(base)+len(extra)+3)
+	for _, kv := range base {
+		i := strings.IndexByte(kv, '=')
+		if i <= 0 {
+			continue
+		}
+		k := kv[:i]
+		if extraKeys[k] || override[k] {
+			continue
+		}
+		out = append(out, kv)
+	}
+	if u != nil {
+		if !extraKeys["HOME"] {
+			out = append(out, "HOME="+u.HomeDir)
+		}
+		if !extraKeys["USER"] {
+			out = append(out, "USER="+u.Username)
+		}
+		if !extraKeys["LOGNAME"] {
+			out = append(out, "LOGNAME="+u.Username)
+		}
+	}
+	out = append(out, extra...)
+	return out
 }
 
 // targetPids 找出目标当前所有相关进程（用于没配置 stop 时的兜底停止）。

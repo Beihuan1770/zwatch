@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ type TargetConfig struct {
 	Port          int      `yaml:"port"`
 	Start         string   `yaml:"start"`
 	Stop          string   `yaml:"stop"`
+	User          string   `yaml:"user"`
 	Workdir       string   `yaml:"workdir"`
 	Env           []string `yaml:"env"`
 	Interval      Duration `yaml:"interval"`
@@ -138,6 +140,11 @@ func (c *Config) validate() error {
 		if t.Port < 0 || t.Port > 65535 {
 			return fmt.Errorf("target %s 的 port 无效：%d", t.Name, t.Port)
 		}
+		if t.User != "" {
+			if _, err := user.Lookup(t.User); err != nil {
+				return fmt.Errorf("target %s 的 user %q 不存在：%v", t.Name, t.User, err)
+			}
+		}
 		if t.Interval < Duration(time.Second) {
 			return fmt.Errorf("target %s 的 interval 不能小于 1s", t.Name)
 		}
@@ -190,6 +197,7 @@ targets:
     # —— 挂了以后怎么拉起（不写 start 则只监控、不自动拉起）——
     start: /tmp/demo/start.sh
     stop: /tmp/demo/stop.sh       # 可选；不写则按 pid 自动 kill
+    user: drone                   # 可选：以该用户身份执行 start/stop（需 root 运行看门狗；不写则继承看门狗身份）
     workdir: /tmp/demo            # 可选：执行 start/stop 时的工作目录
     # env:                        # 可选：附加环境变量
     #   - FOO=bar

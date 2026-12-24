@@ -29,6 +29,7 @@ type TargetStatus struct {
 	Detail        string    `json:"detail"`
 	CheckMethods  string    `json:"check_methods"`
 	IntervalSec   int       `json:"interval_seconds"`
+	User          string    `json:"user,omitempty"`
 	ManualStopped bool      `json:"manual_stopped"`
 }
 

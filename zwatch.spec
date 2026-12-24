@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           zwatch
-Version:        0.1.4
+Version:        0.1.5
 Release:        1%{?dist}
 Summary:        给没上 systemd 的脚本程序用的看门狗
 
@@ -36,6 +36,10 @@ install -Dm0644 config.example.yaml %{buildroot}%{_docdir}/%{name}/config.exampl
 %{_docdir}/%{name}/config.example.yaml
 
 %changelog
+* Thu Dec 24 2026 zwatch <zwatch@localhost> - 0.1.5-1
+- 新增 target 级 user 字段：start/stop 命令以指定用户身份执行（避免 root 拉起的进程属主变成 root）
+- 目标详情新增显示「执行用户」
+
 * Tue Dec 23 2025 zwatch <zwatch@localhost> - 0.1.4-1
 - 新增 zwatch history [名称]：查看所有目标的历史宕机/重启/手动启停记录
 - 历史记录加入手动操作：手动停止、手动启动、手动重启
