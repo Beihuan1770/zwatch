@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -63,7 +64,12 @@ func socketFromConfig(cfgPath string) (string, error) {
 	return cfg.Daemon.Socket, nil
 }
 
-func notRunningErr(sock, cfgPath string) error {
+// connErr 区分连接看门狗 socket 失败的两种原因：
+// 权限不足（用非 root 用户执行）会明确提示，而不是误报“没在运行”。
+func connErr(err error, sock, cfgPath string) error {
+	if errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("当前用户（uid %d）没有权限访问看门狗 socket %s，请用 root 执行（或 sudo zwatch ...）", os.Geteuid(), sock)
+	}
 	return fmt.Errorf("看门狗没有在运行（连接 %s 失败）。启动：zwatch run -c %s -d", sock, cfgPath)
 }
 
@@ -74,7 +80,7 @@ func fetchStatus(cfgPath string) (*StatusResponse, string, error) {
 	}
 	resp, err := unixHTTPClient(sock).Get("http://zwatch/status")
 	if err != nil {
-		return nil, sock, notRunningErr(sock, cfgPath)
+		return nil, sock, connErr(err, sock, cfgPath)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
@@ -96,7 +102,7 @@ func postAction(cfgPath, action, name string) (string, error) {
 	}
 	resp, err := unixHTTPClient(sock).Post(u, "application/json", nil)
 	if err != nil {
-		return "", notRunningErr(sock, cfgPath)
+		return "", connErr(err, sock, cfgPath)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)

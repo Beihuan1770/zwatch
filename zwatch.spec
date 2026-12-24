@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           zwatch
-Version:        0.1.6
+Version:        0.1.7
 Release:        1%{?dist}
 Summary:        给没上 systemd 的脚本程序用的看门狗
 
@@ -36,6 +36,9 @@ install -Dm0644 config.example.yaml %{buildroot}%{_docdir}/%{name}/config.exampl
 %{_docdir}/%{name}/config.example.yaml
 
 %changelog
+* Thu Dec 24 2026 zwatch <zwatch@localhost> - 0.1.7-1
+- 非 root 用户执行 zwatch 时明确提示权限不足，不再误报「看门狗没有在运行」
+
 * Thu Dec 24 2026 zwatch <zwatch@localhost> - 0.1.6-1
 - user：start/stop 改用 su - <用户> 以该用户登录环境执行，自动加载 profile 环境变量
 - 修复 zwatch run -c 相对路径配合 -d 后台启动时找不到配置的问题
