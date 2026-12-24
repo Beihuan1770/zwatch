@@ -213,6 +213,55 @@ func findPidBySocketInode(inode string) int {
 	return 0
 }
 
+// resolveSu 找到 su 可执行文件路径。
+func resolveSu() string {
+	if p, err := exec.LookPath("su"); err == nil {
+		return p
+	}
+	for _, p := range []string{"/bin/su", "/usr/bin/su", "/sbin/su"} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return "su"
+}
+
+// shQuote 用单引号包住一段 shell 文本。
+func shQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// newTargetCmd 构造执行 start/stop 的命令：
+//   - 配置了 user 且看门狗以 root 运行时：用 su - <user> -c 执行，自动加载该用户的登录环境（profile 里的环境变量）；
+//   - 否则：/bin/sh -c 执行，user 非空时切换 uid/gid 并改写 HOME/USER/LOGNAME。
+//
+// 两种方式都会带上配置里的 env（env 前缀方式注入，保证对整条命令生效）。
+func newTargetCmd(shellCmd string, tc *TargetConfig) (*exec.Cmd, error) {
+	if tc.User != "" && os.Geteuid() == 0 {
+		if _, err := user.Lookup(tc.User); err != nil {
+			return nil, fmt.Errorf("找不到用户 %q：%v", tc.User, err)
+		}
+		inner := shellCmd
+		if len(tc.Env) > 0 {
+			parts := []string{"env"}
+			for _, kv := range tc.Env {
+				parts = append(parts, shQuote(kv))
+			}
+			parts = append(parts, "/bin/sh", "-c", shQuote(shellCmd))
+			inner = strings.Join(parts, " ")
+		}
+		cmd := exec.Command(resolveSu(), "-", tc.User, "-c", inner)
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		return cmd, nil
+	}
+	cmd := exec.Command("/bin/sh", "-c", shellCmd)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := applyCmdUser(cmd, tc.User, tc.Env); err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
 // applyCmdUser 让 cmd 以指定用户身份执行：切换 uid/gid/附加组，并把 HOME/USER/LOGNAME 改为该用户的。
 // username 为空时保持看门狗自身身份，只合并 extraEnv。
 // 调用前先设置好 cmd.SysProcAttr（如 Setsid），这里只补充 Credential，不覆盖其他字段。

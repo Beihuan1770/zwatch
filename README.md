@@ -7,15 +7,15 @@
 **RPM 系（openEuler / CentOS / RHEL）**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/v0.1.5/zwatch-0.1.5-1.x86_64.rpm
-rpm -ivh zwatch-0.1.5-1.x86_64.rpm
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.6/zwatch-0.1.6-1.x86_64.rpm
+rpm -ivh zwatch-0.1.6-1.x86_64.rpm
 ```
 
 **Debian 系（Ubuntu / Debian）**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/v0.1.5/zwatch_0.1.5_amd64.deb
-apt install ./zwatch_0.1.5_amd64.deb
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.6/zwatch_0.1.6_amd64.deb
+apt install ./zwatch_0.1.6_amd64.deb
 ```
 
 非 root 用户请在命令前加 `sudo`。
@@ -27,15 +27,15 @@ apt install ./zwatch_0.1.5_amd64.deb
 **RPM 系**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/v0.1.5/zwatch-0.1.5-1.x86_64.rpm
-rpm -Uvh zwatch-0.1.5-1.x86_64.rpm
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.6/zwatch-0.1.6-1.x86_64.rpm
+rpm -Uvh zwatch-0.1.6-1.x86_64.rpm
 ```
 
 **Debian 系**
 
 ```bash
-wget https://github.com/Beihuan1770/zwatch/raw/v0.1.5/zwatch_0.1.5_amd64.deb
-apt install ./zwatch_0.1.5_amd64.deb
+wget https://github.com/Beihuan1770/zwatch/raw/v0.1.6/zwatch_0.1.6_amd64.deb
+apt install ./zwatch_0.1.6_amd64.deb
 ```
 
 说明：`rpm -Uvh` 未安装时会安装，已安装旧版本时会直接升级；`apt install ./xxx.deb` 同样会覆盖升级。

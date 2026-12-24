@@ -103,7 +103,12 @@ func runDaemon(cfgPath string, background bool) {
 		if err != nil {
 			fail("无法获取自身路径：" + err.Error())
 		}
-		cmd := exec.Command(exe, "run", "-c", cfgPath)
+		// 后台进程会 chdir 到 /，这里先把配置路径转成绝对路径再传过去
+		absCfg, aerr := filepath.Abs(cfgPath)
+		if aerr != nil {
+			fail("无法解析配置文件路径：" + aerr.Error())
+		}
+		cmd := exec.Command(exe, "run", "-c", absCfg)
 		cmd.Env = append(os.Environ(), "_ZWATCH_DAEMON=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		cmd.Dir = "/"
@@ -116,8 +121,8 @@ func runDaemon(cfgPath string, background bool) {
 			fail("后台启动失败：" + err.Error())
 		}
 		fmt.Printf("%s 看门狗已在后台启动（pid %d）\n", green("[完成]"), cmd.Process.Pid)
-		fmt.Printf("[配置] %s\n", cfgPath)
-		fmt.Printf("[查看] zwatch status -c %s\n", cfgPath)
+		fmt.Printf("[配置] %s\n", absCfg)
+		fmt.Printf("[查看] zwatch status -c %s\n", absCfg)
 		return
 	}
 
@@ -309,7 +314,13 @@ func (d *Daemon) checkAndAct(rt *TargetRuntime, now time.Time) {
 // runStartCommand 异步执行目标的 start 命令（独立会话，看门狗退出后它继续活着）。
 func (d *Daemon) runStartCommand(rt *TargetRuntime) {
 	cfg := rt.Cfg
-	cmd := exec.Command("/bin/sh", "-c", cfg.Start)
+	cmd, cerr := newTargetCmd(cfg.Start, &cfg)
+	if cerr != nil {
+		rt.lastError = "启动命令执行失败：" + cerr.Error()
+		d.event(cfg.Name, "error", rt.lastError)
+		d.logf("目标 %s %s", cfg.Name, rt.lastError)
+		return
+	}
 	if cfg.Workdir != "" {
 		cmd.Dir = cfg.Workdir
 	}
@@ -318,16 +329,6 @@ func (d *Daemon) runStartCommand(rt *TargetRuntime) {
 	if err == nil {
 		cmd.Stdout = out
 		cmd.Stderr = out
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if uerr := applyCmdUser(cmd, cfg.User, cfg.Env); uerr != nil {
-		rt.lastError = "启动命令执行失败：" + uerr.Error()
-		d.event(cfg.Name, "error", rt.lastError)
-		d.logf("目标 %s %s", cfg.Name, rt.lastError)
-		if out != nil {
-			_ = out.Close()
-		}
-		return
 	}
 	if err := cmd.Start(); err != nil {
 		rt.lastError = "启动命令执行失败：" + err.Error()
@@ -389,20 +390,22 @@ func (d *Daemon) stopTargetLocked(rt *TargetRuntime, ev string) string {
 	now := time.Now()
 	var msg string
 	if rt.Cfg.Stop != "" {
-		cmd := exec.Command("/bin/sh", "-c", rt.Cfg.Stop)
-		if rt.Cfg.Workdir != "" {
-			cmd.Dir = rt.Cfg.Workdir
-		}
-		if uerr := applyCmdUser(cmd, rt.Cfg.User, rt.Cfg.Env); uerr != nil {
-			msg = fmt.Sprintf("停止命令执行失败：%v", uerr)
-			d.event(rt.Cfg.Name, "error", msg)
-			d.logf("目标 %s %s", rt.Cfg.Name, msg)
-		} else if out, err := cmd.CombinedOutput(); err != nil {
-			msg = fmt.Sprintf("停止命令执行失败：%v（输出：%s）", err, strings.TrimSpace(string(out)))
+		cmd, cerr := newTargetCmd(rt.Cfg.Stop, &rt.Cfg)
+		if cerr != nil {
+			msg = fmt.Sprintf("停止命令执行失败：%v", cerr)
 			d.event(rt.Cfg.Name, "error", msg)
 			d.logf("目标 %s %s", rt.Cfg.Name, msg)
 		} else {
-			msg = "已执行停止命令"
+			if rt.Cfg.Workdir != "" {
+				cmd.Dir = rt.Cfg.Workdir
+			}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				msg = fmt.Sprintf("停止命令执行失败：%v（输出：%s）", err, strings.TrimSpace(string(out)))
+				d.event(rt.Cfg.Name, "error", msg)
+				d.logf("目标 %s %s", rt.Cfg.Name, msg)
+			} else {
+				msg = "已执行停止命令"
+			}
 		}
 	} else {
 		pids := targetPids(&rt.Cfg)

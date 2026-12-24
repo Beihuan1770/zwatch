@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           zwatch
-Version:        0.1.5
+Version:        0.1.6
 Release:        1%{?dist}
 Summary:        给没上 systemd 的脚本程序用的看门狗
 
@@ -36,6 +36,10 @@ install -Dm0644 config.example.yaml %{buildroot}%{_docdir}/%{name}/config.exampl
 %{_docdir}/%{name}/config.example.yaml
 
 %changelog
+* Thu Dec 24 2026 zwatch <zwatch@localhost> - 0.1.6-1
+- user：start/stop 改用 su - <用户> 以该用户登录环境执行，自动加载 profile 环境变量
+- 修复 zwatch run -c 相对路径配合 -d 后台启动时找不到配置的问题
+
 * Thu Dec 24 2026 zwatch <zwatch@localhost> - 0.1.5-1
 - 新增 target 级 user 字段：start/stop 命令以指定用户身份执行（避免 root 拉起的进程属主变成 root）
 - 目标详情新增显示「执行用户」

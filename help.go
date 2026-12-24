@@ -26,7 +26,7 @@ func printHelp() {
       pattern    命令行里包含关键字（类似 pgrep -f）
       port       TCP 端口处于 LISTEN 状态
   · 挂了以后执行 start 命令拉起（就是你的启动脚本）；不写 start 则只监控、不拉起
-  · 配置 user 后，start/stop 命令以该用户身份执行（避免 root 拉起的进程属主变成 root；需 root 运行看门狗）
+  · 配置 user 后，start/stop 用 su - <user> 以该用户登录环境执行（自动加载其 profile 环境变量；需 root 运行看门狗）
   · max_restarts / restart_window 防止反复崩溃时无限重启（默认 5 次 / 10 分钟，-1 不限）
   · 看门狗自身用 -d 脱离终端，不需要 systemd；被守护的进程独立会话，看门狗退出不影响它们
   · 默认配置路径 %s，可用 -c 指定

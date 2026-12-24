@@ -17,7 +17,7 @@ targets:
     # —— 挂了以后怎么拉起（不写 start 则只监控、不自动拉起）——
     start: /tmp/demo/start.sh
     stop: /tmp/demo/stop.sh       # 可选；不写则按 pid 自动 kill
-    user: drone                   # 可选：以该用户身份执行 start/stop（需 root 运行看门狗；不写则继承看门狗身份）
+    user: drone                   # 可选：以该用户登录环境执行 start/stop（su - drone，需 root 运行看门狗；不写则继承看门狗身份）
     workdir: /tmp/demo            # 可选：执行 start/stop 时的工作目录
     # env:                        # 可选：附加环境变量
     #   - FOO=bar
